@@ -316,84 +316,64 @@ const BonLivraisonDetailsPage = () => {
     }
   };
 
-  const issueDate = parseDateSafely(bon.date_creation) || new Date();
+  const formatDateWithTime = (dateInput) => {
+    if (!dateInput) return "—";
+    const date = new Date(dateInput);
+    if (isNaN(date.getTime())) return "—";
+    return date.toLocaleString("fr-FR", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  };
 
+  const formatAmount = (value) =>
+    Number(value || 0).toLocaleString("fr-FR", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+
+  const issueDate = parseDateSafely(bon.date_creation) || new Date();
   const handlePrint = () => {
     const printWindow = window.open("", "_blank");
     if (!printWindow) return;
 
-    // Format creation date with time (like in UI)
-    const formatDateWithTime = (dateString) => {
-      if (!dateString) return "—";
-      try {
-        const date = new Date(dateString);
-        if (isNaN(date.getTime())) return "—";
-        return date.toLocaleString("fr-FR", {
-          day: "2-digit",
-          month: "2-digit",
-          year: "numeric",
-          hour: "2-digit",
-          minute: "2-digit",
-        });
-      } catch {
-        return "—";
-      }
-    };
-
     const creationDateFormatted = formatDateWithTime(bon.date_creation);
-    const txt = totalToFrenchText(montantTTC);
+    const totalText = totalToFrenchText(montantTTC);
 
     const content = `
 <!DOCTYPE html>
 <html>
 <head>
   <title>BON DE LIVRAISON ${numBL}</title>
-  <meta charset="UTF-8">
-  <style>
-    @page {
-      size: A4;
-      margin-left: 10mm;
-      margin-right: 10mm;
-    }
+  <meta charset="UTF-8" />
 
-    * {
-      box-sizing: border-box;
-      text-transform: uppercase;
-    }
+  <style>
+    @page { size: A4; margin: 10mm; }
+
+    * { box-sizing: border-box; text-transform: uppercase; }
 
     body {
-      width: 100%;
-      margin: 0;
-      padding-left: 5mm;
-      padding-right: 5mm;
       font-family: Arial, sans-serif;
       font-size: 0.6rem;
       color: #000;
-      background: #fff;
+      margin: 0;
+      padding: 5mm;
     }
 
-    .header {
-    display:flex;
-    justify-content:space-between;
-
-      text-align: center;
-    }
-
-    h2 {
-      font-size: 0.9rem;
-      letter-spacing: 1px;
-    }
+    h2 { font-size: 0.9rem; margin: 0; }
 
     table {
       width: 100%;
       border-collapse: collapse;
-      margin: 20px 0;
+      margin-top: 15px;
     }
 
     th, td {
       border: 1.5px solid #000;
       padding: 5px;
-      vertical-align: middle;
     }
 
     th {
@@ -401,47 +381,46 @@ const BonLivraisonDetailsPage = () => {
       text-align: center;
     }
 
-    td {
-      text-align: left;
-    }
-
-    .totals {
-      margin-top: 25px;
-      text-align: right;
-    }
+    td { font-size: 0.8rem; }
 
     .net-box {
-      display: inline-block;
+      display: flex;
+      justify-content: flex-end;
+      gap: 20px;
+      font-weight: bold;
+      margin-top: 20px;
+    }
+
+    .net-label, .net-amount {
       border: 2px solid #000;
       padding: 10px 16px;
-      margin-right: 20px;
-      margin-top: 8px;
-      font-weight: bold;
-      text-align: right;
     }
 
     .italic {
+      margin-top: 10px;
       font-style: italic;
-      font-size: 0.7rem;
-      margin: 20px;
       font-weight: bold;
+      font-size: 0.7rem;
+      text-align: right;
     }
   </style>
-
 </head>
+
 <body>
-  <div class="header">
+
+  <div style="display:flex;justify-content:space-between;align-items:center;">
     <h2>Bon de Livraison</h2>
-    <p>ALUMINIUM EL-ALAOUI – Tél: +212 600-537325</p>
+    <div>ALUMINIUM EL-ALIOUI – Tél: +212 600-537325</div>
   </div>
 
   <div style="display:flex;justify-content:space-between;margin:20px 0;">
     <div>
-      <strong>Nom Client :</strong> ${clientName}<br/>
+      <strong>Nom Client :</strong><br/>
+      ${clientName}
     </div>
     <div style="text-align:right;">
       <strong>N° Bon :</strong> ${numBL}<br/>
-      <strong>Date création :</strong> ${creationDateFormatted}<br/>
+      <strong>Date création :</strong> ${creationDateFormatted}
     </div>
   </div>
 
@@ -462,9 +441,9 @@ const BonLivraisonDetailsPage = () => {
         <tr>
           <td>${p.reference || "—"}</td>
           <td>${p.designation || "—"}</td>
-          <td style="text-align:center">${p.BonLivraisonProduit?.quantite || 0}</td>
-          <td style="text-align:right">${Number(p.BonLivraisonProduit?.prix_unitaire || 0).toFixed(2)}</td>
-          <td style="text-align:right">${Number(p.BonLivraisonProduit?.total_ligne || 0).toFixed(2)}</td>
+          <td style="text-align:center;">${p.BonLivraisonProduit?.quantite || 0}</td>
+          <td style="text-align:right;">${formatAmount(p.BonLivraisonProduit?.prix_unitaire)}</td>
+          <td style="text-align:right;">${formatAmount(p.BonLivraisonProduit?.total_ligne)}</td>
         </tr>
       `,
         )
@@ -472,173 +451,132 @@ const BonLivraisonDetailsPage = () => {
     </tbody>
   </table>
 
-<div class="totals">
   <div class="net-box">
-    NET À PAYER : ${montantTTC.toFixed(2)} DH
+    <span class="net-label">Net à payer</span>
+    <span class="net-amount">${formatAmount(montantTTC)} DH</span>
   </div>
 
-  <div class="italic">
-    ${txt}
-  </div>
-</div>
+  <div class="italic">${totalText}</div>
 
   <script>
-    window.onload = function() {
+    window.onload = function () {
       window.print();
-      setTimeout(function() {
-        window.close();
-      }, 100);
+      setTimeout(() => window.close(), 100);
     };
   </script>
 </body>
 </html>
-  `;
+`;
 
     printWindow.document.open();
     printWindow.document.write(content);
     printWindow.document.close();
   };
+
   const generateAndDownloadPDF = async () => {
     try {
       const container = document.createElement("div");
+
       container.style.width = "210mm";
-      container.style.minHeight = "150mm";
-      container.style.padding = "15mm";
-      container.style.background = "white";
+      container.style.padding = "10mm";
       container.style.fontFamily = "Arial, sans-serif";
-      container.style.fontSize = "0.5rem";
+      container.style.fontSize = "0.6rem";
       container.style.textTransform = "uppercase";
-      container.style.boxSizing = "border-box";
       container.style.position = "absolute";
       container.style.left = "-9999px";
-      container.style.top = "0";
-      const formatDateWithTime = (dateString) => {
-        if (!dateString) return "—";
-        try {
-          const date = new Date(dateString);
-          if (isNaN(date.getTime())) return "—";
-          return date.toLocaleString("fr-FR", {
-            day: "2-digit",
-            month: "2-digit",
-            year: "numeric",
-            hour: "2-digit",
-            minute: "2-digit",
-          });
-        } catch {
-          return "—";
-        }
-      };
 
-      const pdfTotalText = totalToFrenchText(montantTTC);
       const creationDateFormatted = formatDateWithTime(bon.date_creation);
+      const totalText = totalToFrenchText(montantTTC);
 
       container.innerHTML = `
-  <div style="text-align:center; border-bottom:3px solid #000; padding-bottom:5px; margin-bottom:10px;">
-    <h3 style="margin:0;">BON DE LIVRAISON</h3>
-    <p style="margin:8px 0;font-weight: bold;">ALUMINIUM EL-ALAOUI</p>
-    <p>TÉL : +212 600-537325</p>
-  </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:15px;">
+        <h2 style="font-size:0.9rem;margin:0;">Bon de Livraison</h2>
+        <div>ALUMINIUM EL-ALIOUI – Tél: +212 600-537325</div>
+      </div>
 
-  <div style="display:flex; justify-content:space-between; margin-bottom:5px;">
-    <div>
-      <p><strong>NOM CLIENT :</strong><br/>${clientName}</p>
-    </div>
-    <div style="text-align:right;">
-      <p><strong>N° BON :</strong> ${numBL}</p>
-      <p><strong>DATE CRÉATION :</strong> ${creationDateFormatted}</p>
-    </div>
-  </div>
+      <div style="display:flex;justify-content:space-between;margin-bottom:15px;">
+        <div><strong>Nom Client :</strong><br/>${clientName}</div>
+        <div style="text-align:right;">
+          <strong>N° Bon :</strong> ${numBL}<br/>
+          <strong>Date création :</strong> ${creationDateFormatted}
+        </div>
+      </div>
 
-  <table style="width:100%; border-collapse:collapse; margin-bottom:5px;">
-    <thead>
-      <tr>
-        <th style="border:1.5px solid #000; padding:10px;">CODE</th>
-        <th style="border:1.5px solid #000; padding:10px;">DÉSIGNATION</th>
-        <th style="border:1.5px solid #000; padding:10px;">QTÉ</th>
-        <th style="border:1.5px solid #000; padding:10px;">PRIX U</th>
-        <th style="border:1.5px solid #000; padding:10px;">MONTANT</th>
-      </tr>
-    </thead>
-    <tbody>
-      ${produits
-        .map(
-          (p) => `
-        <tr>
-          <td style="border:1.5px solid #000; padding:5px;">${p.reference || "—"}</td>
-          <td style="border:1.5px solid #000; padding:5px;">${p.designation || "—"}</td>
-          <td style="border:1.5px solid #000; padding:5px; text-align:center;">
-            ${p.BonLivraisonProduit?.quantite || 0}
-          </td>
-          <td style="border:1.5px solid #000; padding:8px; text-align:right;">
-            ${Number(p.BonLivraisonProduit?.prix_unitaire || 0).toFixed(2)}
-          </td>
-          <td style="border:1.5px solid #000; padding:8px; text-align:right;">
-            ${Number(p.BonLivraisonProduit?.total_ligne || 0).toFixed(2)}
-          </td>
-        </tr>
-      `,
-        )
-        .join("")}
-    </tbody>
-  </table>
+      <table style="width:100%;border-collapse:collapse;">
+        <thead>
+          <tr>
+            ${["Code", "Désignation", "Qté", "Prix U", "Montant"]
+              .map(
+                (h) => `
+              <th style="border:1.5px solid #000;padding:5px;background:#f2f2f2;">
+                ${h}
+              </th>
+            `,
+              )
+              .join("")}
+          </tr>
+        </thead>
+        <tbody>
+          ${produits
+            .map(
+              (p) => `
+            <tr>
+              <td style="border:1.5px solid #000;padding:5px;">${p.reference || "—"}</td>
+              <td style="border:1.5px solid #000;padding:5px;">${p.designation || "—"}</td>
+              <td style="border:1.5px solid #000;padding:5px;text-align:center;">
+                ${p.BonLivraisonProduit?.quantite || 0}
+              </td>
+              <td style="border:1.5px solid #000;padding:5px;text-align:right;">
+                ${formatAmount(p.BonLivraisonProduit?.prix_unitaire)}
+              </td>
+              <td style="border:1.5px solid #000;padding:5px;text-align:right;">
+                ${formatAmount(p.BonLivraisonProduit?.total_ligne)}
+              </td>
+            </tr>
+          `,
+            )
+            .join("")}
+        </tbody>
+      </table>
 
-  <div style="text-align:right; margin-top:25px;">
-    <div style="
-      display:inline-block;
-      border:2px solid #000;
-      padding:12px 18px;
-      margin-right:20px;
-      font-weight:bold;
-    ">
-      NET À PAYER : ${montantTTC.toFixed(2)}
-    </div>
-    <br/>
-    <div style="
-      display:inline-block;
-      padding:12px 18px;
-      margin-right:20px;
-      margin-top:10px;
-      font-style:italic;
-    ">
-      ${pdfTotalText}
-    </div>
-  </div>
-`;
+      <div style="margin-top:20px;text-align:right;">
+        <div style="display:inline-flex;gap:15px;font-weight:bold;">
+          <span style="border:2px solid #000;padding:8px 14px;">Net à payer</span>
+          <span style="border:2px solid #000;padding:8px 14px;">
+            ${formatAmount(montantTTC)} DH
+          </span>
+        </div>
+        <div style="margin-top:10px;font-style:italic;font-weight:bold;font-size:0.7rem;">
+          ${totalText}
+        </div>
+      </div>
+    `;
 
       document.body.appendChild(container);
 
       const canvas = await html2canvas(container, {
         scale: 2,
-        useCORS: true,
         backgroundColor: "#fff",
       });
-
       document.body.removeChild(container);
 
-      const imgData = canvas.toDataURL("image/png");
       const pdf = new jsPDF("p", "mm", "a4");
+      const imgWidth = pdf.internal.pageSize.getWidth();
+      const imgHeight = (canvas.height * imgWidth) / canvas.width;
 
-      const pageWidth = pdf.internal.pageSize.getWidth();
-      const pageHeight = pdf.internal.pageSize.getHeight();
-      const imgHeight = (canvas.height * pageWidth) / canvas.width;
-
-      let heightLeft = imgHeight;
-      let position = 0;
-
-      pdf.addImage(imgData, "PNG", 0, position, pageWidth, imgHeight);
-      heightLeft -= pageHeight;
-
-      while (heightLeft > 0) {
-        position = heightLeft - imgHeight;
-        pdf.addPage();
-        pdf.addImage(imgData, "PNG", 0, position, pageWidth, imgHeight);
-        heightLeft -= pageHeight;
-      }
-
+      pdf.addImage(
+        canvas.toDataURL("image/png"),
+        "PNG",
+        0,
+        0,
+        imgWidth,
+        imgHeight,
+      );
       pdf.save(`Bon-Livraison-${numBL}.pdf`);
+
       topTost("PDF généré et téléchargé !", "success");
     } catch (err) {
-      console.error("PDF generation error:", err);
+      console.error(err);
       topTost("Erreur lors de la création du PDF", "error");
     }
   };

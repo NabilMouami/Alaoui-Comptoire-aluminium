@@ -18,7 +18,6 @@ import {
   FiSearch,
   FiPhone,
   FiMapPin,
-  FiEye,
   FiCheckCircle,
   FiClock,
   FiXCircle,
@@ -62,7 +61,7 @@ function ClientDetails() {
   });
   const [searchHistory, setSearchHistory] = useState([]);
   const [showPaymentStatusModal, setShowPaymentStatusModal] = useState(false);
-  const [showAllProducts, setShowAllProducts] = useState(true);
+  const [showAllProducts, setShowAllProducts] = useState(false);
   const [allProductsData, setAllProductsData] = useState(null);
   const [allProductsLoading, setAllProductsLoading] = useState(false);
   const [allProductsDateRange, setAllProductsDateRange] = useState({

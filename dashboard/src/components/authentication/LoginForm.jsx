@@ -6,8 +6,8 @@ import { useDispatch } from "react-redux";
 import { detailsUser } from "../../slices/userInfo";
 
 const LoginForm = () => {
-  const [email, setEmail] = useState("alioui@admin.com");
-  const [password, setPassword] = useState("admin");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState("");
 
   const navigate = useNavigate();

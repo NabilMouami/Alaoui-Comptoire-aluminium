@@ -328,33 +328,34 @@ const DevisDetailsPage = () => {
     }));
   };
 
+  const formatAmount = (value) =>
+    Number(value || 0).toLocaleString("fr-FR", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+
+  const formatDateWithTime = (dateInput) => {
+    if (!dateInput) return "—";
+    const d = new Date(dateInput);
+    if (isNaN(d.getTime())) return "—";
+    return d.toLocaleString("fr-FR", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  };
   const handlePrint = () => {
     if (!devis) return;
 
     const printWindow = window.open("", "_blank");
     if (!printWindow) return;
 
-    const formatDateWithTime = (dateStr) => {
-      if (!dateStr) return "—";
-      try {
-        const d = new Date(dateStr);
-        if (isNaN(d.getTime())) return "—";
-        return d.toLocaleString("fr-FR", {
-          day: "2-digit",
-          month: "2-digit",
-          year: "numeric",
-          hour: "2-digit",
-          minute: "2-digit",
-        });
-      } catch {
-        return "—";
-      }
-    };
-
     const creationDateFormatted = formatDateWithTime(devis.date_creation);
-    const printTotalText = totalToFrenchText(total);
+    const totalText = totalToFrenchText(total);
 
-    const printContent = `
+    const content = `
 <!DOCTYPE html>
 <html>
 <head>
@@ -362,50 +363,29 @@ const DevisDetailsPage = () => {
   <meta charset="UTF-8" />
 
   <style>
-    @page {
-      size: A4;
-      margin-left: 10mm;
-      margin-right: 10mm;
-    }
+    @page { size: A4; margin: 10mm; }
 
-    * {
-      box-sizing: border-box;
-      text-transform: uppercase;
-    }
+    * { box-sizing: border-box; text-transform: uppercase; }
 
     body {
-      width: 100%;
-      margin: 0;
-      padding-left: 5mm;
-      padding-right: 5mm;
       font-family: Arial, sans-serif;
       font-size: 0.6rem;
+      margin: 0;
+      padding: 5mm;
       color: #000;
-      background: #fff;
     }
 
-    .header {
-    display:flex;
-    justify-content:space-between;
-
-      text-align: center;
-    }
-
-    h2 {
-      font-size: 0.9rem;
-      letter-spacing: 1px;
-    }
+    h2 { font-size: 0.9rem; margin: 0; }
 
     table {
       width: 100%;
       border-collapse: collapse;
-      margin: 20px 0;
+      margin-top: 15px;
     }
 
     th, td {
       border: 1.5px solid #000;
       padding: 5px;
-      vertical-align: middle;
     }
 
     th {
@@ -413,77 +393,74 @@ const DevisDetailsPage = () => {
       text-align: center;
     }
 
-    td {
-      text-align: left;
-    }
-
-    .totals {
-      margin-top: 25px;
-      text-align: right;
-    }
+    td { font-size: 0.8rem; }
 
     .net-box {
-      display: inline-block;
+      display: flex;
+      justify-content: flex-end;
+      gap: 20px;
+      margin-top: 20px;
+      font-weight: bold;
+    }
+
+    .net-label, .net-amount {
       border: 2px solid #000;
       padding: 10px 16px;
-      margin-right: 20px;
-      margin-top: 8px;
-      font-weight: bold;
-      text-align: right;
     }
 
     .italic {
+      margin-top: 10px;
+      text-align: right;
       font-style: italic;
-      font-size: 0.7rem;
-      margin: 20px;
       font-weight: bold;
+      font-size: 0.7rem;
     }
   </style>
 </head>
 
 <body>
-  <div class="header">
+
+  <div style="display:flex;justify-content:space-between;align-items:center;">
     <h2>DEVIS</h2>
-    <p>ALUMINIUM EL-ALAOUI – TÉL: +212 600-537325</p>
+    <div>ALUMINIUM EL-ALIOUI – TÉL: +212 600-537325</div>
   </div>
 
-  <div class="info">
+  <div style="display:flex;justify-content:space-between;margin:20px 0;">
     <div>
-      <strong>NOM CLIENT :</strong><br/>
+      <strong>Nom Client :</strong><br/>
       ${devis.client_name || devis.client?.nom_complete || "—"}
     </div>
-
     <div style="text-align:right;">
-      <strong>N° DEVIS :</strong> ${devis.num_devis}<br/>
-      <strong>DATE CRÉATION :</strong> ${creationDateFormatted}
+      <strong>N° Devis :</strong> ${devis.num_devis}<br/>
+      <strong>Date création :</strong> ${creationDateFormatted}
     </div>
   </div>
 
   <table>
     <thead>
       <tr>
-        <th>CODE</th>
-        <th>DÉSIGNATION</th>
-        <th>QTÉ</th>
-        <th>PRIX U</th>
-        <th>MONTANT</th>
+        <th>Code</th>
+        <th>Désignation</th>
+        <th>Qté</th>
+        <th>Prix U</th>
+        <th>Montant</th>
       </tr>
     </thead>
     <tbody>
       ${(devis.produits || [])
         .map(
-          (prod) => `
+          (p) => `
         <tr>
-          <td>${prod.reference || "—"}</td>
-          <td>${prod.designation || "—"}</td>
+          <td>${p.reference || "—"}</td>
+          <td>${p.designation || "—"}</td>
           <td style="text-align:center;">
-            ${Number(prod.DevisProduit?.quantite || 0).toFixed(2)}
+            ${Number(p.DevisProduit?.quantite || 0).toFixed(2)}
           </td>
           <td style="text-align:right;">
-            ${Number(prod.DevisProduit?.prix_unitaire || 0).toFixed(2)}
+            ${formatAmount(p.DevisProduit?.prix_unitaire)}
           </td>
           <td style="text-align:right;">
-            ${Number(prod.DevisProduit?.total_ligne || 0).toFixed(2)}
+            ${formatAmount(p.DevisProduit?.total_ligne)}
           </td>
         </tr>
       `,
@@ -492,15 +469,12 @@ const DevisDetailsPage = () => {
     </tbody>
   </table>
 
-  <div class="totals">
-    <div class="net-box">
-      TOTAL À PAYER : ${total.toFixed(2)} DH
-    </div>
-
-    <div class="italic">
-      ${printTotalText}
-    </div>
+  <div class="net-box">
+    <span class="net-label">Total à payer</span>
+    <span class="net-amount">${formatAmount(total)} DH</span>
   </div>
+
+  <div class="italic">${totalText}</div>
 
   <script>
     window.onload = function () {
@@ -513,158 +487,120 @@ const DevisDetailsPage = () => {
 `;
 
     printWindow.document.open();
-    printWindow.document.write(printContent);
+    printWindow.document.write(content);
     printWindow.document.close();
   };
-
   const generateAndDownloadPDF = async () => {
     try {
       const container = document.createElement("div");
 
       container.style.width = "210mm";
-      container.style.minHeight = "150mm";
-      container.style.padding = "15mm";
-      container.style.background = "#fff";
-      container.style.color = "#000";
+      container.style.padding = "10mm";
       container.style.fontFamily = "Arial, sans-serif";
-      container.style.fontSize = "0.8rem";
+      container.style.fontSize = "0.6rem";
       container.style.textTransform = "uppercase";
-      container.style.boxSizing = "border-box";
       container.style.position = "absolute";
       container.style.left = "-9999px";
-      container.style.top = "0";
-
-      const formatDateWithTime = (dateStr) => {
-        if (!dateStr) return "—";
-        try {
-          const d = new Date(dateStr);
-          if (isNaN(d.getTime())) return "—";
-          return d.toLocaleString("fr-FR", {
-            day: "2-digit",
-            month: "2-digit",
-            year: "numeric",
-            hour: "2-digit",
-            minute: "2-digit",
-          });
-        } catch {
-          return "—";
-        }
-      };
 
       const creationDateFormatted = formatDateWithTime(devis.date_creation);
       const totalText = totalToFrenchText(total);
 
       container.innerHTML = `
-  <div style="text-align:center; border-bottom:3px solid #000; padding-bottom:15px; margin-bottom:20px;">
-    <h1 style="margin:0; letter-spacing:1px;">DEVIS</h1>
-    <p style="margin:8px 0; font-weight:bold;">ALUMINIUM EL-ALAOUI</p>
-    <p>TÉL : +212 600-537325</p>
-  </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:15px;">
+        <h2 style="font-size:0.9rem;margin:0;">DEVIS</h2>
+        <div>ALUMINIUM EL-ALIOUI – TÉL: +212 600-537325</div>
+      </div>
 
-  <div style="display:flex; justify-content:space-between; margin-bottom:25px;">
-    <div>
-      <p><strong>NOM CLIENT :</strong><br/>
-        ${devis.client_name || devis.client?.nom_complete || "—"}
-      </p>
-    </div>
-    <div style="text-align:right;">
-      <p><strong>N° DEVIS :</strong> ${devis.num_devis}</p>
-      <p><strong>DATE CRÉATION :</strong> ${creationDateFormatted}</p>
-    </div>
-  </div>
+      <div style="display:flex;justify-content:space-between;margin-bottom:15px;">
+        <div>
+          <strong>Nom Client :</strong><br/>
+          ${devis.client_name || devis.client?.nom_complete || "—"}
+        </div>
+        <div style="text-align:right;">
+          <strong>N° Devis :</strong> ${devis.num_devis}<br/>
+          <strong>Date création :</strong> ${creationDateFormatted}
+        </div>
+      </div>
 
-  <table style="width:100%; border-collapse:collapse; margin-bottom:25px;">
-    <thead>
-      <tr>
-        <th style="border:1.5px solid #000; padding:10px;">CODE</th>
-        <th style="border:1.5px solid #000; padding:10px;">DÉSIGNATION</th>
-        <th style="border:1.5px solid #000; padding:10px;">QTÉ</th>
-        <th style="border:1.5px solid #000; padding:10px;">PRIX U</th>
-        <th style="border:1.5px solid #000; padding:10px;">MONTANT</th>
-      </tr>
-    </thead>
-    <tbody>
-      ${(devis.produits || [])
-        .map(
-          (prod) => `
-        <tr>
-          <td style="border:1.5px solid #000; padding:8px;">${prod.reference || "—"}</td>
-          <td style="border:1.5px solid #000; padding:8px;">${prod.designation || "—"}</td>
-          <td style="border:1.5px solid #000; padding:8px; text-align:center;">
-            ${Number(prod.DevisProduit?.quantite || 0).toFixed(2)}
-          </td>
-          <td style="border:1.5px solid #000; padding:8px; text-align:right;">
-            ${Number(prod.DevisProduit?.prix_unitaire || 0).toFixed(2)}
-          </td>
-          <td style="border:1.5px solid #000; padding:8px; text-align:right;">
-            ${Number(prod.DevisProduit?.total_ligne || 0).toFixed(2)}
-          </td>
-        </tr>
-      `,
-        )
-        .join("")}
-    </tbody>
-  </table>
+      <table style="width:100%;border-collapse:collapse;">
+        <thead>
+          <tr>
+            ${["Code", "Désignation", "Qté", "Prix U", "Montant"]
+              .map(
+                (h) => `
+              <th style="border:1.5px solid #000;padding:5px;background:#f2f2f2;">
+                ${h}
+              </th>
+            `,
+              )
+              .join("")}
+          </tr>
+        </thead>
+        <tbody>
+          ${(devis.produits || [])
+            .map(
+              (p) => `
+            <tr>
+              <td style="border:1.5px solid #000;padding:5px;">${p.reference || "—"}</td>
+              <td style="border:1.5px solid #000;padding:5px;">${p.designation || "—"}</td>
+              <td style="border:1.5px solid #000;padding:5px;text-align:center;">
+                ${Number(p.DevisProduit?.quantite || 0).toFixed(2)}
+              </td>
+              <td style="border:1.5px solid #000;padding:5px;text-align:right;">
+                ${formatAmount(p.DevisProduit?.prix_unitaire)}
+              </td>
+              <td style="border:1.5px solid #000;padding:5px;text-align:right;">
+                ${formatAmount(p.DevisProduit?.total_ligne)}
+              </td>
+            </tr>
+          `,
+            )
+            .join("")}
+        </tbody>
+      </table>
 
-  <div style="text-align:right; margin-top:25px;">
-    <div style="
-      display:inline-block;
-      border:2px solid #000;
-      padding:12px 18px;
-      margin-right:20px;
-      font-weight:bold;
-    ">
-      NET À PAYER : ${total.toFixed(2)} 
-    </div>
+      <div style="margin-top:20px;text-align:right;">
+        <div style="display:inline-flex;gap:15px;font-weight:bold;">
+          <span style="border:2px solid #000;padding:8px 14px;">
+            Total à payer
+          </span>
+          <span style="border:2px solid #000;padding:8px 14px;">
+            ${formatAmount(total)} DH
+          </span>
+        </div>
 
-    <br/>
-
-    <div style="
-      display:inline-block;
-      margin-top:12px;
-      font-style:italic;
-      font-weight:bold;
-      font-size:1.1rem;
-    ">
-      ${totalText}
-    </div>
-  </div>
-`;
+        <div style="margin-top:10px;font-style:italic;font-weight:bold;font-size:0.7rem;">
+          ${totalText}
+        </div>
+      </div>
+    `;
 
       document.body.appendChild(container);
 
       const canvas = await html2canvas(container, {
         scale: 2,
-        useCORS: true,
         backgroundColor: "#fff",
       });
 
       document.body.removeChild(container);
 
-      const imgData = canvas.toDataURL("image/png");
       const pdf = new jsPDF("p", "mm", "a4");
-
       const pageWidth = pdf.internal.pageSize.getWidth();
-      const pageHeight = pdf.internal.pageSize.getHeight();
       const imgHeight = (canvas.height * pageWidth) / canvas.width;
 
-      let heightLeft = imgHeight;
-      let position = 0;
-
-      pdf.addImage(imgData, "PNG", 0, position, pageWidth, imgHeight);
-      heightLeft -= pageHeight;
-
-      while (heightLeft > 0) {
-        position = heightLeft - imgHeight;
-        pdf.addPage();
-        pdf.addImage(imgData, "PNG", 0, position, pageWidth, imgHeight);
-        heightLeft -= pageHeight;
-      }
-
+      pdf.addImage(
+        canvas.toDataURL("image/png"),
+        "PNG",
+        0,
+        0,
+        pageWidth,
+        imgHeight,
+      );
       pdf.save(`Devis-${devis.num_devis}.pdf`);
+
       topTost("PDF généré et téléchargé !", "success");
     } catch (err) {
-      console.error("Erreur PDF:", err);
+      console.error(err);
       topTost("Erreur lors de la génération du PDF", "error");
     }
   };

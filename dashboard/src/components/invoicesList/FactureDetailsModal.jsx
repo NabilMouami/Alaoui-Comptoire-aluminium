@@ -323,6 +323,7 @@ const FactureDetailsModal = ({
   const montantTVA = parseFloat(facture.montantTVA || 0);
   const totalTTC = parseFloat(facture.totalTTC || facture.montant_ttc || 0);
   const remainingAmount = Math.max(0, totalTTC - totalPayments);
+  const tvaRate = facture.tva || 20; // Get TVA rate from facture or default to 20
 
   const handleInputChange = (field, value) => {
     setFormData((prev) => ({
@@ -509,6 +510,12 @@ const FactureDetailsModal = ({
     }
   };
 
+  const formatAmount = (value) =>
+    Number(value || 0).toLocaleString("fr-FR", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+
   const handlePrint = () => {
     if (!facture) return;
 
@@ -562,9 +569,8 @@ const FactureDetailsModal = ({
     }
 
     .header {
-    display:flex;
-    justify-content:space-between;
-
+      display: flex;
+      justify-content: space-between;
       text-align: center;
     }
 
@@ -576,7 +582,7 @@ const FactureDetailsModal = ({
     table {
       width: 100%;
       border-collapse: collapse;
-      margin: 20px 0;
+      margin: 5px 0;
     }
 
     th, td {
@@ -592,27 +598,68 @@ const FactureDetailsModal = ({
 
     td {
       text-align: left;
+      font-size: 0.8rem;
     }
 
     .totals {
-      margin-top: 25px;
       text-align: right;
+      margin-top: 20px;
+    }
+
+    .totals-table {
+      width: auto;
+      margin-left: auto;
+      border-collapse: collapse;
+    }
+
+    .totals-table td {
+      border: none;
+      padding: 5px 10px;
+      text-align: right;
+      font-size: 0.75rem;
+    }
+
+    .totals-table td.label {
+      font-weight: bold;
+    }
+
+    .totals-table td.amount {
+      min-width: 100px;
+    }
+
+    .totals-table tr.total-ttc td {
+      font-weight: bold;
+      font-size: 0.85rem;
+      border-top: 2px solid #000;
+      padding-top: 10px;
     }
 
     .net-box {
-      display: inline-block;
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 20px;
+      font-weight: bold;
+      min-width: 260px;
+      margin-top: 15px;
+    }
+
+    .net-label {
+      font-size: 0.75rem;
       border: 2px solid #000;
       padding: 10px 16px;
-      margin-right: 20px;
-      margin-top: 8px;
-      font-weight: bold;
-      text-align: right;
+    }
+
+    .net-amount {
+      font-size: 0.85rem;
+      padding: 10px 16px;
+      border: 2px solid #000;
     }
 
     .italic {
       font-style: italic;
       font-size: 0.7rem;
-      margin: 20px;
+      margin-top: 20px;
       font-weight: bold;
     }
   </style>
@@ -622,7 +669,7 @@ const FactureDetailsModal = ({
 
   <div class="header">
     <h2>FACTURE</h2>
-    <p>ALUMINIUM EL-ALAOUI – Tél: +212 600-537325</p>
+    <p>ALUMINIUM EL-ALIOUI – Tél: +212 600-537325</p>
   </div>
 
   <div style="display:flex; justify-content:space-between; margin-bottom:20px;">
@@ -652,9 +699,9 @@ const FactureDetailsModal = ({
         <tr>
           <td>${p.reference || "—"}</td>
           <td>${p.designation || "—"}</td>
-          <td>${Number(p.FactureProduit?.quantite || 0).toFixed(2)}</td>
-          <td>${Number(p.FactureProduit?.prix_unitaire || 0).toFixed(2)}</td>
-          <td>${Number(p.FactureProduit?.total_ligne || 0).toFixed(2)}</td>
+          <td style="text-align:center">${Number(p.FactureProduit?.quantite || 0).toFixed(2)}</td>
+          <td style="text-align:right">${Number(p.FactureProduit?.prix_unitaire || 0).toFixed(2)}</td>
+          <td style="text-align:right">${Number(p.FactureProduit?.total_ligne || 0).toFixed(2)}</td>
         </tr>
       `,
         )
@@ -663,7 +710,26 @@ const FactureDetailsModal = ({
   </table>
 
   <div class="totals">
-    <div class="net-box">TOTAL TTC: ${totalTTC.toFixed(2)}</div>
+    <table class="totals-table">
+      <tr>
+        <td class="label">TOTAL HT:</td>
+        <td class="amount">${formatAmount(totalHTBeforeDiscount)} DH</td>
+      </tr>
+      <tr>
+        <td class="label">TVA (${tvaRate}%):</td>
+        <td class="amount">${formatAmount(montantTVA)} DH</td>
+      </tr>
+      <tr class="total-ttc">
+        <td class="label">TOTAL TTC:</td>
+        <td class="amount">${formatAmount(totalTTC)} DH</td>
+      </tr>
+    </table>
+
+    <div class="net-box">
+      <span class="net-label">NET À PAYER</span>
+      <span class="net-amount">${formatAmount(totalTTC)} DH</span>
+    </div>
+
     <div class="italic">${pdfTotalText}</div>
   </div>
 
@@ -681,19 +747,20 @@ const FactureDetailsModal = ({
       if (!facture) return;
 
       const container = document.createElement("div");
-      Object.assign(container.style, {
-        width: "210mm",
-        padding: "15mm",
-        background: "#fff",
-        color: "#000",
-        fontFamily: "Arial, sans-serif",
-        fontSize: "0.8rem",
-        textTransform: "uppercase",
-        boxSizing: "border-box",
-        position: "absolute",
-        left: "-9999px",
-        top: "0",
-      });
+
+      /* ===== A4 PAGE SETUP ===== */
+      container.style.width = "210mm";
+      container.style.minHeight = "150mm";
+      container.style.padding = "10mm";
+      container.style.background = "#fff";
+      container.style.fontFamily = "Arial, sans-serif";
+      container.style.fontSize = "0.6rem";
+      container.style.color = "#000";
+      container.style.boxSizing = "border-box";
+      container.style.textTransform = "uppercase";
+      container.style.position = "absolute";
+      container.style.left = "-9999px";
+      container.style.top = "0";
 
       const formatDateWithTime = (dateString) => {
         if (!dateString) return "—";
@@ -712,39 +779,65 @@ const FactureDetailsModal = ({
       const pdfTotalText = totalText || totalToFrenchText(totalTTC);
 
       container.innerHTML = `
-      <div style="text-align:center; border-bottom:2px solid #000; padding-bottom:10px; margin-bottom:15px;">
-        <h2 style="margin:0;">FACTURE</h2>
-        <p>ALUMINIUM AL-ALAOUI – Tél: +212 600-537325</p>
-      </div>
-
-      <div style="display:flex; justify-content:space-between; margin-bottom:20px;">
-        <div><strong>Client:</strong> ${facture.clientName || facture.client?.nom_complete || "—"}</div>
-        <div style="text-align:right;">
-          <strong>N° Facture:</strong> ${facture.invoiceNumber || facture.num_facture}<br/>
-          <strong>Date création:</strong> ${creationDateFormatted}
+      <!-- HEADER -->
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:15px;">
+        <h2 style="font-size:0.9rem;margin:0;">FACTURE</h2>
+        <div style="font-size:0.7rem;">
+          ALUMINIUM EL-ALIOUI – Tél: +212 600-537325
         </div>
       </div>
 
-      <table style="width:100%; border-collapse:collapse; margin-bottom:20px;">
+      <!-- CLIENT / META -->
+      <div style="display:flex;justify-content:space-between;margin-bottom:15px;">
+        <div>
+          <strong>Client :</strong><br/>
+          ${facture.clientName || facture.client?.nom_complete || "—"}
+        </div>
+        <div style="text-align:right;">
+          <strong>N° Facture :</strong> ${facture.invoiceNumber || facture.num_facture}<br/>
+          <strong>Date création :</strong> ${creationDateFormatted}
+        </div>
+      </div>
+
+      <!-- TABLE -->
+      <table style="width:100%;border-collapse:collapse;">
         <thead>
           <tr>
-            <th style="border:1.5px solid #000; padding:8px;">Code</th>
-            <th style="border:1.5px solid #000; padding:8px;">Désignation</th>
-            <th style="border:1.5px solid #000; padding:8px;">Qté</th>
-            <th style="border:1.5px solid #000; padding:8px;">Prix U</th>
-            <th style="border:1.5px solid #000; padding:8px;">Montant/th>
+            ${["Code", "Désignation", "Qté", "Prix U", "Montant"]
+              .map(
+                (h) => `
+              <th style="
+                border:1.5px solid #000;
+                padding:5px;
+                background:#f2f2f2;
+                text-align:center;
+              ">
+                ${h}
+              </th>`,
+              )
+              .join("")}
           </tr>
         </thead>
         <tbody>
           ${(facture.products || [])
             .map(
               (p) => `
-            <tr>
-              <td style="border:1.5px solid #000; padding:6px;">${p.reference || "—"}</td>
-              <td style="border:1.5px solid #000; padding:6px;">${p.designation || "—"}</td>
-              <td style="border:1.5px solid #000; padding:6px;">${Number(p.FactureProduit?.quantite || 0).toFixed(2)}</td>
-              <td style="border:1.5px solid #000; padding:6px;">${Number(p.FactureProduit?.prix_unitaire || 0).toFixed(2)}</td>
-              <td style="border:1.5px solid #000; padding:6px;">${Number(p.FactureProduit?.total_ligne || 0).toFixed(2)}</td>
+            <tr style="font-size: 0.8rem;">
+              <td style="border:1.5px solid #000;padding:5px;">
+                ${p.reference || "—"}
+              </td>
+              <td style="border:1.5px solid #000;padding:5px;">
+                ${p.designation || "—"}
+              </td>
+              <td style="border:1.5px solid #000;padding:5px;text-align:center;">
+                ${Number(p.FactureProduit?.quantite || 0).toFixed(2)}
+              </td>
+              <td style="border:1.5px solid #000;padding:5px;text-align:center;">
+                ${Number(p.FactureProduit?.prix_unitaire || 0).toFixed(2)}
+              </td>
+              <td style="border:1.5px solid #000;padding:5px;text-align:center;">
+                ${Number(p.FactureProduit?.total_ligne || 0).toFixed(2)}
+              </td>
             </tr>
           `,
             )
@@ -752,11 +845,46 @@ const FactureDetailsModal = ({
         </tbody>
       </table>
 
-      <div style="text-align:right; margin-top:20px;">
-        <div class="net-box" style="display:inline-block; border:2px solid #000; padding:10px 16px; font-weight:bold;">
-          TOTAL TTC: ${totalTTC.toFixed(2)} 
+      <!-- TOTALS WITH TVA -->
+      <div style="margin-top:20px;text-align:right;">
+        <table style="width:auto;margin-left:auto;border-collapse:collapse;">
+          <tr>
+            <td style="border:none;padding:5px 10px;text-align:right;font-weight:bold;font-size:0.75rem;">TOTAL HT:</td>
+            <td style="border:none;padding:5px 10px;text-align:right;min-width:100px;font-size:0.75rem;">${formatAmount(totalHTBeforeDiscount)} DH</td>
+          </tr>
+          <tr>
+            <td style="border:none;padding:5px 10px;text-align:right;font-weight:bold;font-size:0.75rem;">TVA (${tvaRate}%):</td>
+            <td style="border:none;padding:5px 10px;text-align:right;font-size:0.75rem;">${formatAmount(montantTVA)} DH</td>
+          </tr>
+          <tr>
+            <td style="border:none;padding:5px 10px;text-align:right;font-weight:bold;font-size:0.85rem;border-top:2px solid #000;padding-top:10px;">TOTAL TTC:</td>
+            <td style="border:none;padding:5px 10px;text-align:right;font-size:0.85rem;border-top:2px solid #000;padding-top:10px;">${formatAmount(totalTTC)} DH</td>
+          </tr>
+        </table>
+
+        <!-- NET BOX -->
+        <div style="
+          display:inline-flex;
+          gap:15px;
+          align-items:center;
+          font-weight:bold;
+          margin-top:15px;
+        ">
+          <span style="border:2px solid #000;padding:8px 14px;font-size:0.75rem;">
+            NET À PAYER
+          </span>
+          <span style="border:2px solid #000;padding:8px 14px;font-size:0.85rem;">
+            ${formatAmount(totalTTC)} DH
+          </span>
         </div>
-        <div class="italic" style="font-style:italic; font-weight:bold; margin-top:10px;">
+
+        <!-- TEXT AMOUNT -->
+        <div style="
+          margin-top:10px;
+          font-style:italic;
+          font-weight:bold;
+          font-size:0.7rem;
+        ">
           ${pdfTotalText}
         </div>
       </div>
@@ -764,59 +892,41 @@ const FactureDetailsModal = ({
 
       document.body.appendChild(container);
 
+      /* ===== RENDER CANVAS ===== */
       const canvas = await html2canvas(container, {
         scale: 2,
+        useCORS: true,
         backgroundColor: "#fff",
       });
+
       document.body.removeChild(container);
 
+      /* ===== PDF ===== */
+      const imgData = canvas.toDataURL("image/png");
       const pdf = new jsPDF("p", "mm", "a4");
+
       const pageWidth = pdf.internal.pageSize.getWidth();
       const pageHeight = pdf.internal.pageSize.getHeight();
       const imgHeight = (canvas.height * pageWidth) / canvas.width;
 
-      if (imgHeight <= pageHeight) {
-        pdf.addImage(
-          canvas.toDataURL("image/png"),
-          "PNG",
-          0,
-          0,
-          pageWidth,
-          imgHeight,
-        );
-      } else {
-        let heightLeft = imgHeight;
-        let position = 0;
-        pdf.addImage(
-          canvas.toDataURL("image/png"),
-          "PNG",
-          0,
-          position,
-          pageWidth,
-          imgHeight,
-        );
-        heightLeft -= pageHeight;
+      let heightLeft = imgHeight;
+      let position = 0;
 
-        while (heightLeft > 0) {
-          position -= pageHeight;
-          pdf.addPage();
-          pdf.addImage(
-            canvas.toDataURL("image/png"),
-            "PNG",
-            0,
-            position,
-            pageWidth,
-            imgHeight,
-          );
-          heightLeft -= pageHeight;
-        }
+      pdf.addImage(imgData, "PNG", 0, position, pageWidth, imgHeight);
+      heightLeft -= pageHeight;
+
+      while (heightLeft > 0) {
+        position -= pageHeight;
+        pdf.addPage();
+        pdf.addImage(imgData, "PNG", 0, position, pageWidth, imgHeight);
+        heightLeft -= pageHeight;
       }
 
       pdf.save(`Facture-${facture.invoiceNumber || facture.num_facture}.pdf`);
-      topTost("PDF téléchargé avec succès!", "success");
+      topTost("PDF généré et téléchargé !", "success");
     } catch (err) {
       console.error("Erreur PDF:", err);
-      topTost("Erreur lors de la génération du PDF", "error");
+      topTost("Erreur lors de la création du PDF", "error");
     }
   };
 
@@ -1181,7 +1291,7 @@ const FactureDetailsModal = ({
                     <span>{totalHTBeforeDiscount.toFixed(2)} </span>
                   </div>
                   <div className="d-flex justify-content-between text-success">
-                    <span>TVA ({facture.tva || 0}%):</span>
+                    <span>TVA ({tvaRate}%):</span>
                     <span>{montantTVA.toFixed(2)} </span>
                   </div>
                   <div className="d-flex justify-content-between fw-bold border-top pt-1">

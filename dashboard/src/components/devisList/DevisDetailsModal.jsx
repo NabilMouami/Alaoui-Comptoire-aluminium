@@ -337,6 +337,12 @@ const DevisDetailsModal = ({
     return statusOptions.find((opt) => opt.value === status)?.label || status;
   };
 
+  const formatAmount = (value) =>
+    Number(value || 0).toLocaleString("fr-FR", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+
   const handlePrint = () => {
     if (!devis) return;
 
@@ -357,9 +363,9 @@ const DevisDetailsModal = ({
     };
 
     const creationDateFormatted = formatDateWithTime(devis.date_creation);
-    const printTotalText = totalToFrenchText(total);
+    const totalText = totalToFrenchText(total);
 
-    const printContent = `
+    const content = `
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -367,50 +373,30 @@ const DevisDetailsModal = ({
   <title>DEVIS ${devis.num_devis}</title>
 
   <style>
-    @page {
-      size: A4;
-      margin-left: 10mm;
-      margin-right: 10mm;
-    }
+    @page { size: A4; margin: 10mm; }
 
-    * {
-      box-sizing: border-box;
-      text-transform: uppercase;
-    }
+    * { box-sizing: border-box; text-transform: uppercase; }
 
     body {
-      width: 100%;
-      margin: 0;
-      padding-left: 5mm;
-      padding-right: 5mm;
       font-family: Arial, sans-serif;
       font-size: 0.6rem;
+      margin: 0;
+      padding: 5mm;
       color: #000;
       background: #fff;
     }
 
-    .header {
-    display:flex;
-    justify-content:space-between;
-
-      text-align: center;
-    }
-
-    h2 {
-      font-size: 0.9rem;
-      letter-spacing: 1px;
-    }
+    h2 { font-size: 0.9rem; margin: 0; }
 
     table {
       width: 100%;
       border-collapse: collapse;
-      margin: 20px 0;
+      margin-top: 15px;
     }
 
     th, td {
       border: 1.5px solid #000;
       padding: 5px;
-      vertical-align: middle;
     }
 
     th {
@@ -418,77 +404,75 @@ const DevisDetailsModal = ({
       text-align: center;
     }
 
-    td {
-      text-align: left;
-    }
-
-    .totals {
-      margin-top: 25px;
-      text-align: right;
-    }
+    td { font-size: 0.8rem; }
 
     .net-box {
-      display: inline-block;
+      display: flex;
+      justify-content: flex-end;
+      gap: 20px;
+      margin-top: 20px;
+      font-weight: bold;
+    }
+
+    .net-label,
+    .net-amount {
       border: 2px solid #000;
       padding: 10px 16px;
-      margin-right: 20px;
-      margin-top: 8px;
-      font-weight: bold;
-      text-align: right;
     }
 
     .italic {
+      margin-top: 10px;
+      text-align: right;
       font-style: italic;
-      font-size: 0.7rem;
-      margin: 20px;
       font-weight: bold;
+      font-size: 0.7rem;
     }
   </style>
 </head>
 
 <body>
-  <div class="header">
+
+  <div style="display:flex;justify-content:space-between;align-items:center;">
     <h2>DEVIS</h2>
-    <p>ALUMINIUM EL-ALAOUI – TÉL : +212 600-537325</p>
+    <div>ALUMINIUM EL-ALAOUI – TÉL : +212 600-537325</div>
   </div>
 
-  <div class="info">
+  <div style="display:flex;justify-content:space-between;margin:20px 0;">
     <div>
-      <strong>NOM CLIENT :</strong><br/>
+      <strong>Nom Client :</strong><br/>
       ${devis.client_name || devis.client?.nom_complete || "—"}
     </div>
-
     <div style="text-align:right;">
-      <strong>N° DEVIS :</strong> ${devis.num_devis}<br/>
-      <strong>DATE CRÉATION :</strong> ${creationDateFormatted}
+      <strong>N° Devis :</strong> ${devis.num_devis}<br/>
+      <strong>Date création :</strong> ${creationDateFormatted}
     </div>
   </div>
 
   <table>
     <thead>
       <tr>
-        <th>CODE</th>
-        <th>DÉSIGNATION</th>
-        <th>QTÉ</th>
-        <th>PRIX U</th>
-        <th>MONTANT</th>
+        <th>Code</th>
+        <th>Désignation</th>
+        <th>Qté</th>
+        <th>Prix U</th>
+        <th>Montant</th>
       </tr>
     </thead>
     <tbody>
       ${(devis.produits || [])
         .map(
-          (prod) => `
+          (p) => `
         <tr>
-          <td>${prod.reference || "—"}</td>
-          <td>${prod.designation || "—"}</td>
+          <td>${p.reference || "—"}</td>
+          <td>${p.designation || "—"}</td>
           <td style="text-align:center;">
-            ${Number(prod.DevisProduit?.quantite || 0).toFixed(2)}
+            ${Number(p.DevisProduit?.quantite || 0).toFixed(2)}
           </td>
           <td style="text-align:right;">
-            ${Number(prod.DevisProduit?.prix_unitaire || 0).toFixed(2)}
+            ${Number(p.DevisProduit?.prix_unitaire || 0).toFixed(2)}
           </td>
           <td style="text-align:right;">
-            ${Number(prod.DevisProduit?.total_ligne || 0).toFixed(2)}
+            ${Number(p.DevisProduit?.total_ligne || 0).toFixed(2)}
           </td>
         </tr>
       `,
@@ -497,15 +481,12 @@ const DevisDetailsModal = ({
     </tbody>
   </table>
 
-  <div class="totals">
-    <div class="net-box">
-      TOTAL À PAYER : ${total.toFixed(2)} DH
-    </div>
-
-    <div class="italic">
-      ${printTotalText}
-    </div>
+  <div class="net-box">
+    <span class="net-label">Net à payer</span>
+    <span class="net-amount">${formatAmount(total)} DH</span>
   </div>
+
+  <div class="italic">${totalText}</div>
 
   <script>
     window.onload = function () {
@@ -513,31 +494,28 @@ const DevisDetailsModal = ({
       setTimeout(() => window.close(), 150);
     };
   </script>
+
 </body>
 </html>
 `;
 
     printWindow.document.open();
-    printWindow.document.write(printContent);
+    printWindow.document.write(content);
     printWindow.document.close();
   };
-
   const generateAndDownloadPDF = async () => {
     try {
       const container = document.createElement("div");
 
       Object.assign(container.style, {
         width: "210mm",
-        padding: "15mm",
-        background: "#fff",
-        color: "#000",
+        padding: "10mm",
         fontFamily: "Arial, sans-serif",
-        fontSize: "0.8rem",
+        fontSize: "0.6rem",
         textTransform: "uppercase",
-        boxSizing: "border-box",
+        background: "#fff",
         position: "absolute",
         left: "-9999px",
-        top: "0",
       });
 
       const formatDateWithTime = (dateStr) => {
@@ -557,30 +535,32 @@ const DevisDetailsModal = ({
       const totalText = totalToFrenchText(total);
 
       container.innerHTML = `
-      <div style="text-align:center; border-bottom:3px solid #000; padding-bottom:15px; margin-bottom:20px;">
-        <h1 style="margin:0; letter-spacing:1px;">DEVIS</h1>
-        <p style="font-weight:bold;">ALUMINIUM EL-ALAOUI</p>
-        <p>TÉL : +212 600-537325</p>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:15px;">
+        <h2 style="font-size:0.9rem;margin:0;">DEVIS</h2>
+        <div>ALUMINIUM EL-ALIOUI – TÉL : +212 600-537325</div>
       </div>
 
-      <div style="display:flex; justify-content:space-between; margin-bottom:25px;">
+      <div style="display:flex;justify-content:space-between;margin-bottom:15px;">
         <div>
-          <strong>NOM CLIENT :</strong><br/>
+          <strong>Nom Client :</strong><br/>
           ${devis.client_name || devis.client?.nom_complete || "—"}
         </div>
         <div style="text-align:right;">
-          <strong>N° DEVIS :</strong> ${devis.num_devis}<br/>
-          <strong>DATE CRÉATION :</strong> ${creationDateFormatted}
+          <strong>N° Devis :</strong> ${devis.num_devis}<br/>
+          <strong>Date création :</strong> ${creationDateFormatted}
         </div>
       </div>
 
-      <table style="width:100%; border-collapse:collapse;">
+      <table style="width:100%;border-collapse:collapse;">
         <thead>
           <tr>
-            ${["CODE", "DÉSIGNATION", "QTÉ", "PRIX U", "MONTANT"]
+            ${["Code", "Désignation", "Qté", "Prix U", "Montant"]
               .map(
-                (h) =>
-                  `<th style="border:1.5px solid #000; padding:10px;">${h}</th>`,
+                (h) => `
+              <th style="border:1.5px solid #000;padding:5px;background:#f2f2f2;">
+                ${h}
+              </th>
+            `,
               )
               .join("")}
           </tr>
@@ -588,18 +568,18 @@ const DevisDetailsModal = ({
         <tbody>
           ${(devis.produits || [])
             .map(
-              (prod) => `
+              (p) => `
             <tr>
-              <td style="border:1.5px solid #000; padding:8px;">${prod.reference || "—"}</td>
-              <td style="border:1.5px solid #000; padding:8px;">${prod.designation || "—"}</td>
-              <td style="border:1.5px solid #000; padding:8px; text-align:center;">
-                ${Number(prod.DevisProduit?.quantite || 0).toFixed(2)}
+              <td style="border:1.5px solid #000;padding:5px;">${p.reference || "—"}</td>
+              <td style="border:1.5px solid #000;padding:5px;">${p.designation || "—"}</td>
+              <td style="border:1.5px solid #000;padding:5px;text-align:center;">
+                ${Number(p.DevisProduit?.quantite || 0).toFixed(2)}
               </td>
-              <td style="border:1.5px solid #000; padding:8px; text-align:right;">
-                ${Number(prod.DevisProduit?.prix_unitaire || 0).toFixed(2)}
+              <td style="border:1.5px solid #000;padding:5px;text-align:right;">
+                ${Number(p.DevisProduit?.prix_unitaire || 0).toFixed(2)}
               </td>
-              <td style="border:1.5px solid #000; padding:8px; text-align:right;">
-                ${Number(prod.DevisProduit?.total_ligne || 0).toFixed(2)}
+              <td style="border:1.5px solid #000;padding:5px;text-align:right;">
+                ${Number(p.DevisProduit?.total_ligne || 0).toFixed(2)}
               </td>
             </tr>
           `,
@@ -608,11 +588,17 @@ const DevisDetailsModal = ({
         </tbody>
       </table>
 
-      <div style="text-align:right; margin-top:25px;">
-        <div style="display:inline-block; border:2px solid #000; padding:12px 18px; font-weight:bold;">
-          NET À PAYER : ${total.toFixed(2)} DH
+      <div style="margin-top:20px;text-align:right;">
+        <div style="display:inline-flex;gap:15px;font-weight:bold;">
+          <span style="border:2px solid #000;padding:8px 14px;">
+            Net à payer
+          </span>
+          <span style="border:2px solid #000;padding:8px 14px;">
+            ${formatAmount(total)} DH
+          </span>
         </div>
-        <div style="margin-top:12px; font-style:italic; font-weight:bold; font-size:1.1rem;">
+
+        <div style="margin-top:10px;font-style:italic;font-weight:bold;font-size:0.7rem;">
           ${totalText}
         </div>
       </div>
@@ -624,6 +610,7 @@ const DevisDetailsModal = ({
         scale: 2,
         backgroundColor: "#fff",
       });
+
       document.body.removeChild(container);
 
       const pdf = new jsPDF("p", "mm", "a4");
