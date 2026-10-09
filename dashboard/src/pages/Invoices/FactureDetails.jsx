@@ -468,7 +468,7 @@ const FactureDetailsPage = () => {
 
   <div class="header">
     <h2 style="margin:0;">FACTURE</h2>
-    <p style="margin:5px 0;">ALUMINIUM EL-ALIOUI – Tél: +212 600-537325</p>
+    <p style="margin:5px 0;">ALUMINIUM EL-ALAOUI – Tél: +212 600-537325</p>
   </div>
 
   <div style="display:flex; justify-content:space-between; margin:20px 0;">
@@ -603,7 +603,7 @@ const FactureDetailsPage = () => {
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:15px;">
         <h2 style="font-size:0.9rem;margin:0;">FACTURE</h2>
         <div style="font-size:0.7rem;">
-          ALUMINIUM EL-ALIOUI – Tél: +212 600-537325
+          ALUMINIUM EL-ALAOUI – Tél: +212 600-537325
         </div>
       </div>
 

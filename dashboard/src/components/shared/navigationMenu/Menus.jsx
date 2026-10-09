@@ -5,6 +5,8 @@ import { useSelector } from "react-redux";
 import { menuList } from "@/utils/fackData/menuList";
 import getIcon from "@/utils/getIcon";
 
+const allowedPaths = ["/bon-livraison/create", "/bon-livraisons/list"];
+
 const Menus = () => {
   const [openDropdown, setOpenDropdown] = useState(null);
   const [openSubDropdown, setOpenSubDropdown] = useState(null);
@@ -21,8 +23,8 @@ const Menus = () => {
       : menuList
           .map((menu) => ({
             ...menu,
-            dropdownMenu: menu.dropdownMenu.filter(
-              (item) => item.path === "/bon-livraison/create",
+            dropdownMenu: menu.dropdownMenu.filter((item) =>
+              allowedPaths.includes(item.path),
             ),
           }))
           .filter((menu) => menu.dropdownMenu.length > 0);

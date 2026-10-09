@@ -155,17 +155,6 @@ const BonLivraisonTable = () => {
               createdAtString: formatToFrenchDate(
                 new Date(bon.date_creation || bon.createdAt),
               ),
-              date_livraison: bon.date_livraison,
-              date_creation: bon.date_creation,
-              mode_reglement: bon.mode_reglement || "espèces",
-              remise: parseFloat(bon.remise) || 0,
-              montant_ht: parseFloat(bon.montant_ht) || 0,
-              montant_ttc: total,
-              tva: parseFloat(bon.tva) || 0,
-              notes: bon.notes || "",
-              produits: bon.produits || [],
-              advancements: bon.advancements || [],
-              is_facture: bon.is_facture || false,
             };
           });
 

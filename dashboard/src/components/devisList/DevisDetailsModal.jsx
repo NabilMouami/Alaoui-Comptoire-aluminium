@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   Modal,
   ModalHeader,
@@ -15,8 +15,14 @@ import {
   FiFileText,
   FiUser,
   FiShoppingCart,
+  FiPlus,
+  FiMinus,
+  FiTrash2,
+  FiXCircle,
+  FiEdit,
 } from "react-icons/fi";
 import Select from "react-select";
+import AsyncSelect from "react-select/async";
 
 import axios from "axios";
 import { config_url } from "@/utils/config";
@@ -90,7 +96,7 @@ const totalToFrenchText = (amount) => {
       const h = Math.floor(num / 100);
       result += h === 1 ? "cent" : units[h] + " cent";
       num %= 100;
-      if (num === 0 && h > 1) result += "s"; // deux cents
+      if (num === 0 && h > 1) result += "s";
       if (num > 0) result += " ";
     }
 
@@ -116,7 +122,7 @@ const totalToFrenchText = (amount) => {
         } else if (u > 0) {
           result += "-" + units[u];
         }
-        if (t === 8 && u === 0) result += "s"; // quatre-vingts
+        if (t === 8 && u === 0) result += "s";
       }
     }
 
@@ -128,7 +134,7 @@ const totalToFrenchText = (amount) => {
 
     let result = "";
 
-    // Billions (not needed for our use case, but kept for completeness)
+    // Billions
     if (num >= 1000000000) {
       const billions = Math.floor(num / 1000000000);
       result += convertLessThanOneThousand(billions) + " milliard";
@@ -201,7 +207,23 @@ const DevisDetailsModal = ({
   const [totalText, setTotalText] = useState("");
   const [isCalculatingTotal, setIsCalculatingTotal] = useState(false);
 
-  // Initialize form data when devis changes
+  // Product management state
+  const [lineItems, setLineItems] = useState([]);
+  const [allProduits, setAllProduits] = useState([]);
+  const [loadingProduits, setLoadingProduits] = useState(true);
+  const [isEditMode, setIsEditMode] = useState(false);
+
+  // Product Details Modal state
+  const [showProductModal, setShowProductModal] = useState(false);
+  const [selectedProduct, setSelectedProduct] = useState(null);
+  const [productQty, setProductQty] = useState(1);
+  const [productPrice, setProductPrice] = useState(0);
+  const [productDescription, setProductDescription] = useState("");
+  const [productUnite, setProductUnite] = useState("unité");
+  const [editingProductIndex, setEditingProductIndex] = useState(null);
+  const selectRef = useRef();
+
+  // Initialize form data and products when devis changes
   useEffect(() => {
     if (devis) {
       console.log("Initializing form with devis:", devis);
@@ -212,8 +234,276 @@ const DevisDetailsModal = ({
         objet: devis.objet || "",
         conditions_generales: devis.conditions_generales || "",
       });
+
+      // Initialize line items from existing products
+      const existingProducts = (devis.produits || []).map((prod) => ({
+        id: prod.id,
+        produit_id: prod.id,
+        reference: prod.reference,
+        designation: prod.designation,
+        quantite: parseFloat(prod.DevisProduit?.quantite || 0),
+        prix_unitaire: parseFloat(prod.DevisProduit?.prix_unitaire || 0),
+        total_ligne: parseFloat(prod.DevisProduit?.total_ligne || 0),
+        description: prod.DevisProduit?.description || "",
+        unite: prod.DevisProduit?.unite || "unité",
+        rowId: `${prod.id}-${Date.now()}`,
+      }));
+      setLineItems(existingProducts);
     }
   }, [devis]);
+
+  // Fetch products for selection
+  useEffect(() => {
+    if (isOpen) {
+      fetchAllProduits();
+    }
+  }, [isOpen]);
+
+  const fetchAllProduits = async () => {
+    try {
+      setLoadingProduits(true);
+      const token =
+        localStorage.getItem("token") || sessionStorage.getItem("token");
+      const response = await axios.get(`${config_url}/api/produits`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      const options = (response.data?.produits || []).map((produit) => ({
+        value: produit.id,
+        label: `${produit.reference} - ${produit.designation}`,
+        data: {
+          ...produit,
+          displayText: `${produit.reference} - ${produit.designation} (Stock: ${produit.qty}, Prix: ${produit.prix_vente} DH)`,
+        },
+      }));
+
+      setAllProduits(options);
+    } catch (error) {
+      console.error("Error loading produits:", error);
+    } finally {
+      setLoadingProduits(false);
+    }
+  };
+
+  const loadProduits = async (inputValue) => {
+    if (!inputValue || inputValue.length < 2) {
+      return allProduits.slice(0, 20);
+    }
+
+    const searchTerm = inputValue.toLowerCase().trim();
+
+    const filtered = allProduits.filter((option) => {
+      const produit = option.data;
+      return (
+        produit.reference?.toLowerCase().includes(searchTerm) ||
+        produit.designation?.toLowerCase().includes(searchTerm) ||
+        produit.categorie?.toLowerCase().includes(searchTerm)
+      );
+    });
+
+    if (filtered.length >= 5) {
+      return filtered;
+    }
+
+    try {
+      const token =
+        localStorage.getItem("token") || sessionStorage.getItem("token");
+      const response = await axios.get(
+        `${config_url}/api/produits/search?q=${inputValue}`,
+        {
+          headers: { Authorization: `Bearer ${token}` },
+        },
+      );
+
+      const options = (response.data.produits || []).map((produit) => ({
+        value: produit.id,
+        label: `${produit.reference} - ${produit.designation}`,
+        data: {
+          ...produit,
+          displayText: `${produit.reference} - ${produit.designation} (Stock: ${produit.qty}, Prix: ${produit.prix_vente} DH)`,
+        },
+      }));
+
+      const allResults = [...filtered, ...options];
+      const uniqueResults = allResults.filter(
+        (option, index, self) =>
+          index === self.findIndex((o) => o.value === option.value),
+      );
+
+      return uniqueResults;
+    } catch (error) {
+      console.error("Error searching produits:", error);
+      return filtered;
+    }
+  };
+
+  // Calculate line item total
+  const calculateLineTotal = (quantite, prix_unitaire) => {
+    return (parseFloat(quantite) || 0) * (parseFloat(prix_unitaire) || 0);
+  };
+
+  // Handle product selection - opens modal
+  const handleProductSelect = (selectedOption) => {
+    if (!selectedOption) return;
+
+    // Check if product already exists
+    if (lineItems.some((item) => item.produit_id === selectedOption.value)) {
+      topTost("Ce produit existe déjà dans le devis", "warning");
+      if (selectRef.current) {
+        selectRef.current.setValue(null);
+      }
+      return;
+    }
+
+    // Check stock
+    if (selectedOption.data.qty <= 0) {
+      topTost("Ce produit n'est pas en stock", "warning");
+      if (selectRef.current) {
+        selectRef.current.setValue(null);
+      }
+      return;
+    }
+
+    // Set selected product and open modal
+    setSelectedProduct({
+      ...selectedOption.data,
+      originalPrice: selectedOption.data.prix_vente,
+    });
+    setProductQty(1);
+    setProductPrice(selectedOption.data.prix_vente);
+    setProductDescription("");
+    setProductUnite(selectedOption.data.unite || "unité");
+    setEditingProductIndex(null);
+    setShowProductModal(true);
+
+    // Clear the select input
+    if (selectRef.current) {
+      setTimeout(() => {
+        selectRef.current.setValue(null);
+      }, 100);
+    }
+  };
+
+  // Open modal for editing existing product
+  const handleEditProduct = (index) => {
+    const item = lineItems[index];
+    setSelectedProduct({
+      id: item.produit_id,
+      reference: item.reference,
+      designation: item.designation,
+      qty: item.quantite,
+      prix_vente: item.prix_unitaire,
+      unite: item.unite,
+      originalPrice: item.prix_unitaire,
+    });
+    setProductQty(item.quantite);
+    setProductPrice(item.prix_unitaire);
+    setProductDescription(item.description || "");
+    setProductUnite(item.unite || "unité");
+    setEditingProductIndex(index);
+    setShowProductModal(true);
+  };
+
+  // Add or update product from modal
+  const addProductToTable = () => {
+    if (!selectedProduct) return;
+
+    // Validate quantity
+    if (productQty < 1) {
+      topTost("La quantité doit être au moins 1", "warning");
+      return;
+    }
+
+    // Validate price
+    if (productPrice <= 0) {
+      topTost("Le prix unitaire doit être supérieur à 0", "warning");
+      return;
+    }
+
+    if (editingProductIndex !== null) {
+      // Update existing product
+      const updatedItems = [...lineItems];
+      updatedItems[editingProductIndex] = {
+        ...updatedItems[editingProductIndex],
+        quantite: productQty,
+        prix_unitaire: parseFloat(productPrice.toFixed(2)),
+        total_ligne: parseFloat((productPrice * productQty).toFixed(2)),
+        description: productDescription,
+        unite: productUnite,
+      };
+      setLineItems(updatedItems);
+      topTost("Produit mis à jour avec succès", "success");
+    } else {
+      // Add new product
+      const newItem = {
+        id: Date.now(),
+        produit_id: selectedProduct.id,
+        reference: selectedProduct.reference,
+        designation: selectedProduct.designation,
+        quantite: productQty,
+        prix_unitaire: parseFloat(productPrice.toFixed(2)),
+        total_ligne: parseFloat((productPrice * productQty).toFixed(2)),
+        description: productDescription,
+        unite: productUnite,
+        rowId: `${selectedProduct.id}-${Date.now()}`,
+      };
+      setLineItems((prev) => [...prev, newItem]);
+      topTost("Produit ajouté avec succès", "success");
+    }
+
+    // Reset modal state
+    handleModalClose();
+  };
+
+  // Remove product line
+  const handleRemoveProduct = (index) => {
+    const updatedItems = [...lineItems];
+    updatedItems.splice(index, 1);
+    setLineItems(updatedItems);
+    topTost("Produit supprimé", "info");
+  };
+
+  // Update line item field (for inline editing)
+  const handleLineItemChange = (index, field, value) => {
+    const updatedItems = [...lineItems];
+    updatedItems[index][field] = value;
+
+    if (field === "quantite" || field === "prix_unitaire") {
+      updatedItems[index].total_ligne = calculateLineTotal(
+        updatedItems[index].quantite,
+        updatedItems[index].prix_unitaire,
+      );
+    }
+
+    setLineItems(updatedItems);
+  };
+
+  // Close modal and reset state
+  const handleModalClose = () => {
+    setShowProductModal(false);
+    setSelectedProduct(null);
+    setProductQty(1);
+    setProductPrice(0);
+    setProductDescription("");
+    setProductUnite("unité");
+    setEditingProductIndex(null);
+  };
+
+  // Calculate totals
+  const calculateTotals = () => {
+    const montant_ht = lineItems.reduce(
+      (sum, item) => sum + (item.total_ligne || 0),
+      0,
+    );
+    const montant_ttc = montant_ht;
+
+    return {
+      montant_ht: montant_ht.toFixed(2),
+      montant_ttc: montant_ttc.toFixed(2),
+    };
+  };
+
+  const totals = calculateTotals();
 
   // Calculate total in French text
   useEffect(() => {
@@ -282,6 +572,35 @@ const DevisDetailsModal = ({
     setIsSubmitting(true);
 
     try {
+      // Validate products if in edit mode
+      if (isEditMode) {
+        if (lineItems.length === 0) {
+          topTost("Veuillez ajouter au moins un produit", "warning");
+          setIsSubmitting(false);
+          return;
+        }
+
+        // Validate quantities
+        for (const item of lineItems) {
+          if (!item.quantite || item.quantite <= 0) {
+            topTost(
+              `La quantité doit être positive pour ${item.designation}`,
+              "warning",
+            );
+            setIsSubmitting(false);
+            return;
+          }
+          if (!item.prix_unitaire || item.prix_unitaire < 0) {
+            topTost(
+              `Le prix doit être positif pour ${item.designation}`,
+              "warning",
+            );
+            setIsSubmitting(false);
+            return;
+          }
+        }
+      }
+
       const updateData = {
         status: formData.status,
         notes: formData.notes,
@@ -289,6 +608,17 @@ const DevisDetailsModal = ({
         objet: formData.objet,
         conditions_generales: formData.conditions_generales,
       };
+
+      // Add products if in edit mode
+      if (isEditMode && lineItems.length > 0) {
+        updateData.produits = lineItems.map((item) => ({
+          produit_id: item.produit_id,
+          quantite: item.quantite,
+          prix_unitaire: item.prix_unitaire,
+          description: item.description || null,
+          unite: item.unite || "unité",
+        }));
+      }
 
       console.log("Sending update data to backend:", updateData);
 
@@ -303,16 +633,14 @@ const DevisDetailsModal = ({
       );
 
       console.log("Update response from backend:", response.data);
-      // ─── Most important part ────────────────────────────────
+
       if (onDevisUpdated && response.data?.devis) {
-        // Pass the fresh devis object returned by the server
         onDevisUpdated(response.data.devis);
       } else if (onDevisUpdated) {
-        // Fallback: merge what we sent + id + maybe updatedAt
         onDevisUpdated({
-          ...devis, // old values
-          ...updateData, // new values
-          updatedAt: new Date().toISOString(), // optional
+          ...devis,
+          ...updateData,
+          updatedAt: new Date().toISOString(),
         });
       }
       topTost("Devis mis à jour avec succès!", "success");
@@ -321,6 +649,7 @@ const DevisDetailsModal = ({
         onUpdate(response.data.devis || response.data);
       }
 
+      setIsEditMode(false);
       toggle();
     } catch (error) {
       console.error("Error updating devis:", error);
@@ -410,6 +739,7 @@ const DevisDetailsModal = ({
       display: flex;
       justify-content: flex-end;
       gap: 20px;
+        font-size: 20px;
       margin-top: 20px;
       font-weight: bold;
     }
@@ -417,6 +747,7 @@ const DevisDetailsModal = ({
     .net-label,
     .net-amount {
       border: 2px solid #000;
+        font-size: 20px;
       padding: 10px 16px;
     }
 
@@ -434,7 +765,7 @@ const DevisDetailsModal = ({
 
   <div style="display:flex;justify-content:space-between;align-items:center;">
     <h2>DEVIS</h2>
-    <div>ALUMINIUM EL-ALAOUI – TÉL : +212 600-537325</div>
+        <div>ALUMINIUM EL-ALAOUI – Tél: +212 600-537325</div>
   </div>
 
   <div style="display:flex;justify-content:space-between;margin:20px 0;">
@@ -471,7 +802,7 @@ const DevisDetailsModal = ({
           <td style="text-align:right;">
             ${Number(p.DevisProduit?.prix_unitaire || 0).toFixed(2)}
           </td>
-          <td style="text-align:right;">
+          <td style="text-align:center;font-weight: bold">
             ${Number(p.DevisProduit?.total_ligne || 0).toFixed(2)}
           </td>
         </tr>
@@ -503,6 +834,7 @@ const DevisDetailsModal = ({
     printWindow.document.write(content);
     printWindow.document.close();
   };
+
   const generateAndDownloadPDF = async () => {
     try {
       const container = document.createElement("div");
@@ -537,7 +869,7 @@ const DevisDetailsModal = ({
       container.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:15px;">
         <h2 style="font-size:0.9rem;margin:0;">DEVIS</h2>
-        <div>ALUMINIUM EL-ALIOUI – TÉL : +212 600-537325</div>
+        <div>ALUMINIUM EL-ALAOUI – Tél: +212 600-537325</div>
       </div>
 
       <div style="display:flex;justify-content:space-between;margin-bottom:15px;">
@@ -755,46 +1087,241 @@ const DevisDetailsModal = ({
 
           {/* Products Section */}
           <div className="col-12 mt-4">
-            <h6>
-              <FiShoppingCart className="me-2" />
-              Produits
-            </h6>
-            <div className="table-responsive">
-              <table className="table table-bordered">
-                <thead>
-                  <tr>
-                    <th>Code</th>
-                    <th>Désignation</th>
-                    <th>Quantité</th>
-                    <th>Prix Unitaire</th>
-                    <th>Total Ligne</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(devis.produits || []).map((prod, index) => (
-                    <tr key={prod.id || index}>
-                      <td>{prod.reference || "N/A"}</td>
-                      <td>{prod.designation || "Produit"}</td>
-                      <td>
-                        {parseFloat(prod.DevisProduit?.quantite || 0).toFixed(
-                          2,
-                        )}
-                      </td>
-                      <td>
-                        {parseFloat(
-                          prod.DevisProduit?.prix_unitaire || 0,
-                        ).toFixed(2)}{" "}
-                      </td>
-                      <td>
-                        {parseFloat(
-                          prod.DevisProduit?.total_ligne || 0,
-                        ).toFixed(2)}{" "}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="d-flex justify-content-between align-items-center mb-3">
+              <h6>
+                <FiShoppingCart className="me-2" />
+                Produits
+              </h6>
+              {!isEditMode && (
+                <Button
+                  color="primary"
+                  size="sm"
+                  onClick={() => setIsEditMode(true)}
+                >
+                  <FiPlus className="me-1" />
+                  Modifier les produits
+                </Button>
+              )}
             </div>
+
+            {isEditMode ? (
+              <div className="border rounded p-3 bg-light">
+                {/* Product Selector */}
+                <div className="mb-3">
+                  <label className="form-label">Ajouter un produit</label>
+                  <AsyncSelect
+                    ref={selectRef}
+                    cacheOptions
+                    loadOptions={loadProduits}
+                    defaultOptions={allProduits.slice(0, 20)}
+                    onChange={handleProductSelect}
+                    placeholder="Rechercher un produit..."
+                    isLoading={loadingProduits}
+                    isClearable
+                    formatOptionLabel={(option) => (
+                      <div>
+                        <div className="font-semibold">{option.label}</div>
+                        <div className="text-sm text-muted">
+                          Stock: {option.data.qty} | Prix:{" "}
+                          {option.data.prix_vente} DH
+                        </div>
+                      </div>
+                    )}
+                    styles={{
+                      control: (base) => ({
+                        ...base,
+                        minHeight: "45px",
+                        borderColor: "#dee2e6",
+                        "&:hover": {
+                          borderColor: "#405189",
+                        },
+                      }),
+                      menu: (base) => ({
+                        ...base,
+                        zIndex: 9999,
+                      }),
+                    }}
+                  />
+                  <small className="text-muted mt-1 d-block">
+                    {allProduits.length} produits disponibles
+                  </small>
+                </div>
+
+                {/* Line Items Table */}
+                {lineItems.length > 0 ? (
+                  <div className="table-responsive">
+                    <table className="table table-bordered table-sm">
+                      <thead className="table-light">
+                        <tr>
+                          <th>Code</th>
+                          <th>Désignation</th>
+                          <th style={{ width: "100px" }}>Quantité</th>
+                          <th style={{ width: "120px" }}>Prix Unitaire</th>
+                          <th style={{ width: "120px" }}>Total Ligne</th>
+                          <th style={{ width: "100px" }}>Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {lineItems.map((item, index) => (
+                          <tr key={item.rowId || item.id || index}>
+                            <td>{item.reference || "—"}</td>
+                            <td>{item.designation || "Produit"}</td>
+                            <td>
+                              <input
+                                type="number"
+                                className="form-control form-control-sm"
+                                value={item.quantite}
+                                onChange={(e) =>
+                                  handleLineItemChange(
+                                    index,
+                                    "quantite",
+                                    parseFloat(e.target.value) || 0,
+                                  )
+                                }
+                                min="0"
+                                step="0.01"
+                              />
+                            </td>
+                            <td>
+                              <input
+                                type="number"
+                                className="form-control form-control-sm"
+                                value={item.prix_unitaire}
+                                onChange={(e) =>
+                                  handleLineItemChange(
+                                    index,
+                                    "prix_unitaire",
+                                    parseFloat(e.target.value) || 0,
+                                  )
+                                }
+                                min="0"
+                                step="0.01"
+                              />
+                            </td>
+                            <td className="text-end fw-bold">
+                              {item.total_ligne?.toFixed(2) || "0.00"}
+                            </td>
+                            <td>
+                              <div className="d-flex gap-1">
+                                <Button
+                                  color="info"
+                                  size="sm"
+                                  onClick={() => handleEditProduct(index)}
+                                  className="p-1"
+                                  title="Modifier"
+                                >
+                                  <FiEdit size={14} />
+                                </Button>
+                                <Button
+                                  color="danger"
+                                  size="sm"
+                                  onClick={() => handleRemoveProduct(index)}
+                                  className="p-1"
+                                  title="Supprimer"
+                                >
+                                  <FiXCircle size={14} />
+                                </Button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot>
+                        <tr className="table-light">
+                          <td colSpan="4" className="text-end fw-bold">
+                            Total HT:
+                          </td>
+                          <td className="text-end fw-bold">
+                            {totals.montant_ht} DH
+                          </td>
+                          <td></td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                ) : (
+                  <div className="text-center text-muted py-3">
+                    <FiShoppingCart size={40} className="mb-2" />
+                    <p>
+                      Aucun produit ajouté. Recherchez et ajoutez un produit
+                      ci-dessus.
+                    </p>
+                  </div>
+                )}
+
+                <div className="d-flex justify-content-end mt-2">
+                  <Button
+                    color="secondary"
+                    size="sm"
+                    onClick={() => {
+                      // Reset to original products
+                      const existingProducts = (devis.produits || []).map(
+                        (prod) => ({
+                          id: prod.id,
+                          produit_id: prod.id,
+                          reference: prod.reference,
+                          designation: prod.designation,
+                          quantite: parseFloat(
+                            prod.DevisProduit?.quantite || 0,
+                          ),
+                          prix_unitaire: parseFloat(
+                            prod.DevisProduit?.prix_unitaire || 0,
+                          ),
+                          total_ligne: parseFloat(
+                            prod.DevisProduit?.total_ligne || 0,
+                          ),
+                          description: prod.DevisProduit?.description || "",
+                          unite: prod.DevisProduit?.unite || "unité",
+                          rowId: `${prod.id}-${Date.now()}`,
+                        }),
+                      );
+                      setLineItems(existingProducts);
+                      setIsEditMode(false);
+                    }}
+                    className="me-2"
+                  >
+                    Annuler les modifications
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="table-responsive">
+                <table className="table table-bordered">
+                  <thead>
+                    <tr>
+                      <th>Code</th>
+                      <th>Désignation</th>
+                      <th>Quantité</th>
+                      <th>Prix Unitaire</th>
+                      <th>Total Ligne</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(devis.produits || []).map((prod, index) => (
+                      <tr key={prod.id || index}>
+                        <td>{prod.reference || "N/A"}</td>
+                        <td>{prod.designation || "Produit"}</td>
+                        <td>
+                          {parseFloat(prod.DevisProduit?.quantite || 0).toFixed(
+                            2,
+                          )}
+                        </td>
+                        <td>
+                          {parseFloat(
+                            prod.DevisProduit?.prix_unitaire || 0,
+                          ).toFixed(2)}
+                        </td>
+                        <td>
+                          {parseFloat(
+                            prod.DevisProduit?.total_ligne || 0,
+                          ).toFixed(2)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
 
           {/* Summary Section */}
@@ -889,6 +1416,210 @@ const DevisDetailsModal = ({
           </div>
         </div>
       </ModalFooter>
+
+      {/* Product Details Modal */}
+      <Modal
+        isOpen={showProductModal}
+        toggle={handleModalClose}
+        size="md"
+        backdrop="static"
+      >
+        <ModalHeader toggle={handleModalClose}>
+          {editingProductIndex !== null
+            ? "Modifier le produit"
+            : "Détails du produit"}
+        </ModalHeader>
+        <ModalBody>
+          {selectedProduct && (
+            <div>
+              <div className="mb-3">
+                <label className="form-label fw-bold">Produit</label>
+                <p className="form-control-static bg-light p-2 rounded">
+                  <strong>{selectedProduct.reference}</strong> -{" "}
+                  {selectedProduct.designation}
+                </p>
+              </div>
+
+              <div className="mb-3">
+                <label className="form-label fw-bold">Stock disponible</label>
+                <p
+                  className={`form-control-static p-2 rounded ${
+                    selectedProduct.qty <= 0
+                      ? "bg-danger text-white"
+                      : selectedProduct.qty < 10
+                        ? "bg-warning"
+                        : "bg-info text-white"
+                  }`}
+                >
+                  {selectedProduct.qty} {selectedProduct.unite || "unités"}
+                  {selectedProduct.qty < 10 &&
+                    selectedProduct.qty > 0 &&
+                    " (Stock faible)"}
+                </p>
+              </div>
+
+              <div className="mb-3">
+                <label className="form-label fw-bold">
+                  Quantité <span className="text-danger">*</span>
+                </label>
+                <div className="d-flex align-items-center gap-2">
+                  <button
+                    type="button"
+                    className="btn btn-outline-secondary"
+                    onClick={() => setProductQty(Math.max(1, productQty - 1))}
+                    disabled={productQty <= 1}
+                  >
+                    <FiMinus />
+                  </button>
+                  <input
+                    type="number"
+                    className="form-control text-center"
+                    style={{ width: "100px" }}
+                    min="1"
+                    max={selectedProduct.qty || 999999}
+                    value={productQty}
+                    onChange={(e) => {
+                      const value = parseInt(e.target.value) || 1;
+                      setProductQty(
+                        Math.min(
+                          Math.max(1, value),
+                          selectedProduct.qty || 999999,
+                        ),
+                      );
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-outline-secondary"
+                    onClick={() =>
+                      setProductQty(
+                        Math.min(selectedProduct.qty || 999999, productQty + 1),
+                      )
+                    }
+                    disabled={
+                      selectedProduct.qty && productQty >= selectedProduct.qty
+                    }
+                  >
+                    <FiPlus />
+                  </button>
+                  {selectedProduct.qty > 0 && (
+                    <button
+                      type="button"
+                      className="btn btn-outline-info btn-sm"
+                      onClick={() => setProductQty(selectedProduct.qty)}
+                    >
+                      Max
+                    </button>
+                  )}
+                </div>
+                {editingProductIndex === null && selectedProduct.qty > 0 && (
+                  <small className="text-muted d-block mt-1">
+                    Quantité maximale disponible: {selectedProduct.qty}
+                  </small>
+                )}
+              </div>
+
+              <div className="mb-3">
+                <label className="form-label fw-bold">
+                  Prix unitaire (DH) <span className="text-danger">*</span>
+                </label>
+                <div className="input-group">
+                  <input
+                    type="number"
+                    className="form-control"
+                    step="0.01"
+                    min="0.01"
+                    value={productPrice}
+                    onChange={(e) => {
+                      const value = parseFloat(e.target.value) || 0;
+                      setProductPrice(Math.max(0.01, value));
+                    }}
+                  />
+                  <span className="input-group-text">DH</span>
+                </div>
+                <div className="d-flex justify-content-between mt-1">
+                  <small className="text-muted">
+                    Prix par défaut:{" "}
+                    {selectedProduct.originalPrice ||
+                      selectedProduct.prix_vente}{" "}
+                    DH
+                  </small>
+                  <button
+                    type="button"
+                    className="btn btn-link btn-sm p-0 text-primary"
+                    onClick={() =>
+                      setProductPrice(
+                        selectedProduct.originalPrice ||
+                          selectedProduct.prix_vente,
+                      )
+                    }
+                  >
+                    Restaurer
+                  </button>
+                </div>
+              </div>
+
+              <div className="mb-3">
+                <label className="form-label fw-bold">Unité</label>
+                <input
+                  type="text"
+                  className="form-control"
+                  value={productUnite}
+                  onChange={(e) => setProductUnite(e.target.value)}
+                  placeholder="Ex: pièce, kg, mètre..."
+                />
+              </div>
+
+              <div className="mb-3">
+                <label className="form-label fw-bold">
+                  Description (Optionnel)
+                </label>
+                <textarea
+                  className="form-control"
+                  rows="2"
+                  value={productDescription}
+                  onChange={(e) => setProductDescription(e.target.value)}
+                  placeholder="Description spécifique pour ce produit dans le devis..."
+                />
+              </div>
+
+              <div className="alert alert-info mt-3">
+                <div className="d-flex justify-content-between">
+                  <strong>Total ligne:</strong>
+                  <strong>{(productPrice * productQty).toFixed(2)} DH</strong>
+                </div>
+              </div>
+            </div>
+          )}
+        </ModalBody>
+        <ModalFooter>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={handleModalClose}
+          >
+            Annuler
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={addProductToTable}
+            disabled={
+              !selectedProduct ||
+              productQty < 1 ||
+              productPrice <= 0 ||
+              (editingProductIndex === null &&
+                selectedProduct?.qty > 0 &&
+                productQty > selectedProduct.qty)
+            }
+          >
+            <FiPlus className="me-1" />
+            {editingProductIndex !== null
+              ? "Mettre à jour"
+              : "Ajouter au devis"}
+          </button>
+        </ModalFooter>
+      </Modal>
     </Modal>
   );
 };
